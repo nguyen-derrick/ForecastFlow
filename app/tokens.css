@@ -1,0 +1,389 @@
+/* ============================================================================
+   Lens Design System — shared tokens
+   ----------------------------------------------------------------------------
+   This file is intentionally IDENTICAL in ChurnLens and ForecastFlow so the two
+   apps read as one system. Only the accent ramp is overridden, per app, in that
+   app's globals.css (ChurnLens: violet. ForecastFlow: blue).
+
+   Provenance of the visualization palette
+   ---------------------------------------
+   The categorical hues are a fixed, validated order — never cycled, never
+   generated. They were re-validated against THIS system's own chart surfaces
+   (light #ffffff, dark #14161b) rather than inherited on faith:
+
+     3 slots, all pairs   light: CVD dE 12.6  normal dE 23.0   PASS
+     3 slots, all pairs   dark:  CVD dE 12.8  normal dE 19.4   PASS
+     8 slots, adjacent    light: CVD dE 11.8  normal dE 20.5   PASS
+     8 slots, adjacent    dark:  CVD dE 10.1  normal dE 21.1   PASS
+
+   Consequences that are load-bearing, not stylistic:
+
+   * Scatter / bubble / small-multiple forms cap at THREE series, because only
+     the first three slots clear the all-pairs floors. Past three, fold into
+     "Other" or facet. Slot 4 would put yellow beside orange, which fails.
+   * Four light-mode hues sit below 3:1 on white (orange 2.88, aqua 2.54,
+     yellow 2.05, magenta 2.54). Any chart using them ships visible direct
+     labels or the table view. That is the relief rule, and it is why
+     <ChartFrame> carries a built-in table toggle.
+   * Status colors are RESERVED. They never stand in for "series 4", and they
+     never carry meaning by hue alone — always icon + text label. Raw status
+     green and red sit at deutan dE 4.0, so color-only status would be
+     unreadable for red/green color blindness.
+
+   Status colors as TEXT use the *-ink steps, not the fill steps: raw warning
+   (#fbb315) is 1.82:1 on white and illegal as small text.
+   ============================================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* -- surfaces ------------------------------------------------------------ */
+  --plane: #f6f7f9;     /* page plane, behind cards */
+  --surface-1: #ffffff; /* cards, panels, chart surface */
+  --surface-2: #f1f3f6; /* inset wells, table headers */
+  --surface-3: #e9ecf1; /* hover / pressed */
+
+  /* -- ink ----------------------------------------------------------------- */
+  --ink-1: #14171c;     /* 17.96:1 on surface-1 */
+  --ink-2: #5a6271;     /*  6.14:1 — secondary text, axis titles */
+  --ink-3: #868e9d;     /*  3.30:1 — meta only, never body copy */
+
+  /* -- lines --------------------------------------------------------------- */
+  --line: #e4e7ec;
+  --line-strong: #cbd1da;
+
+  /* -- elevation ----------------------------------------------------------- */
+  --shadow-1: 0 1px 2px rgba(16, 20, 28, 0.05), 0 1px 1px rgba(16, 20, 28, 0.03);
+  --shadow-2: 0 4px 12px -2px rgba(16, 20, 28, 0.08), 0 2px 4px -2px rgba(16, 20, 28, 0.05);
+  --shadow-3: 0 16px 40px -8px rgba(16, 20, 28, 0.16), 0 4px 10px -4px rgba(16, 20, 28, 0.08);
+
+  /* -- visualization: categorical, FIXED ORDER ----------------------------- */
+  --viz-1: #257de0;  /* blue    */
+  --viz-2: #f47230;  /* orange  */
+  --viz-3: #00b894;  /* aqua    */
+  --viz-4: #f2a600;  /* yellow  */
+  --viz-5: #ee7fac;  /* magenta */
+  --viz-6: #008a17;  /* green   */
+  --viz-7: #6a4ce2;  /* violet  */
+  --viz-8: #ec4647;  /* red     */
+
+  /* -- visualization: sequential (one hue, light to dark) ------------------ */
+  --seq-100: #cce3fd;
+  --seq-250: #84b9f3;  /* lightest step legal for ORDINAL marks on light */
+  --seq-400: #338ced;
+  --seq-450: #257de0;
+  --seq-550: #1b64be;
+  --seq-700: #0e3d7e;
+
+  /* -- visualization chrome ------------------------------------------------ */
+  --grid: #e7e7e7;      /* hairline gridline */
+  --axis: #c2c2c2;      /* baseline / axis line */
+  --viz-gap: var(--surface-1); /* 2px spacer between adjacent fills */
+
+  /* -- status: RESERVED. fills ---------------------------------------------- */
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+
+  /* -- status: as TEXT (contrast-safe steps) -------------------------------- */
+  --good-ink: #006c10;      /* 6.66:1 */
+  --warning-ink: #8a5a00;   /* 5.93:1 */
+  --serious-ink: #9a4a1d;   /* 6.23:1 */
+  --critical-ink: #b3272a;  /* 6.48:1 */
+
+  /* -- label placed INSIDE a colored fill ----------------------------------- */
+  --on-fill: #ffffff;
+  --on-fill-inverted: #0b0b0b; /* on yellow and on warning only */
+
+  /* -- accent: overridden per app in globals.css ---------------------------- */
+  --accent: #1b64be;
+  --accent-ink: #1b64be;
+  --accent-wash: #eef4fc;
+  --accent-ring: rgba(37, 125, 224, 0.35);
+
+  /* -- type scale ----------------------------------------------------------- */
+  --text-micro: 0.6875rem; /* 11px — table meta, axis ticks */
+  --text-xs: 0.75rem;      /* 12px — labels, captions */
+  --text-sm: 0.8125rem;    /* 13px — dense UI, table cells */
+  --text-base: 0.9375rem;  /* 15px — body copy */
+  --text-md: 1.0625rem;    /* 17px — card titles */
+  --text-lg: 1.375rem;     /* 22px — section headings */
+  --text-xl: 1.75rem;      /* 28px — page title */
+  --text-2xl: 2.25rem;     /* 36px — stat tile value */
+  --text-3xl: 3rem;        /* 48px — hero figure */
+  --text-4xl: 3.75rem;     /* 60px — display */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+
+  /* -- radius --------------------------------------------------------------- */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  /* -- motion --------------------------------------------------------------- */
+  --ease: cubic-bezier(0.2, 0, 0.1, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --plane: #0a0b0e;
+  --surface-1: #14161b;
+  --surface-2: #1b1e25;
+  --surface-3: #22262e;
+
+  --ink-1: #eceef2;  /* 15.58:1 */
+  --ink-2: #9aa2b1;  /*  7.05:1 */
+  --ink-3: #6c7483;  /*  3.85:1 */
+
+  --line: #242831;
+  --line-strong: #353b47;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 12px -2px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+
+  /* Dark is SELECTED, not an automatic flip: the same eight hues re-stepped
+     for the dark surface, all clearing 3:1 against #14161b. */
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-4: #d28e05;
+  --viz-5: #e24d8b;
+  --viz-6: #0aac23;
+  --viz-7: #9887ef;
+  --viz-8: #eb6263;
+
+  --seq-100: #0e3d7e;
+  --seq-250: #1757ac;  /* darkest step legal for ORDINAL marks on dark */
+  --seq-400: #2370cd;
+  --seq-450: #257de0;
+  --seq-550: #519ced;
+  --seq-700: #b6d5f8;
+
+  --grid: #262a33;
+  --axis: #434a56;
+  --viz-gap: var(--surface-1);
+
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+
+  --good-ink: #53c556;
+  --warning-ink: #fbb315;
+  --serious-ink: #f8a97f;
+  --critical-ink: #f08d8e;
+
+  --on-fill: #ffffff;
+  --on-fill-inverted: #0b0b0b;
+
+  --accent: #519ced;
+  --accent-ink: #6aabf1;
+  --accent-wash: #16263c;
+  --accent-ring: rgba(81, 156, 237, 0.4);
+}
+
+/* ============================================================================
+   Expose tokens to Tailwind v4 as utility classes (bg-surface-1, text-ink-2,
+   border-line, text-critical-ink, ...).
+   ============================================================================ */
+@theme inline {
+  --color-plane: var(--plane);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-3: var(--viz-3);
+  --color-viz-4: var(--viz-4);
+  --color-viz-5: var(--viz-5);
+  --color-viz-6: var(--viz-6);
+  --color-viz-7: var(--viz-7);
+  --color-viz-8: var(--viz-8);
+
+  --color-seq-100: var(--seq-100);
+  --color-seq-250: var(--seq-250);
+  --color-seq-400: var(--seq-400);
+  --color-seq-450: var(--seq-450);
+  --color-seq-550: var(--seq-550);
+  --color-seq-700: var(--seq-700);
+
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-serious: var(--serious);
+  --color-critical: var(--critical);
+
+  --color-good-ink: var(--good-ink);
+  --color-warning-ink: var(--warning-ink);
+  --color-serious-ink: var(--serious-ink);
+  --color-critical-ink: var(--critical-ink);
+
+  --color-on-fill: var(--on-fill);
+  --color-on-fill-inverted: var(--on-fill-inverted);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+
+  --shadow-e1: var(--shadow-1);
+  --shadow-e2: var(--shadow-2);
+  --shadow-e3: var(--shadow-3);
+
+  --text-micro: var(--text-micro);
+  --text-xs: var(--text-xs);
+  --text-sm: var(--text-sm);
+  --text-base: var(--text-base);
+  --text-md: var(--text-md);
+  --text-lg: var(--text-lg);
+  --text-xl: var(--text-xl);
+  --text-2xl: var(--text-2xl);
+  --text-3xl: var(--text-3xl);
+  --text-4xl: var(--text-4xl);
+}
+
+/* ============================================================================
+   Base
+   ============================================================================ */
+body {
+  background: var(--plane);
+  color: var(--ink-1);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular figures are for COLUMNS that must align vertically — table rows and
+   axis ticks. Large standalone numbers keep proportional figures, which are
+   better spaced. Applied deliberately, not globally. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--accent-ring);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+/* Respect a reader who asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Forced-colors / high-contrast: let the OS win, and make sure chart marks
+   keep an outline when fills are stripped out. */
+@media (forced-colors: active) {
+  .viz-mark {
+    forced-color-adjust: none;
+    stroke: CanvasText;
+  }
+}
+
+/* ============================================================================
+   Primitive: range input
+   Styled in CSS rather than rebuilt as a div, so keyboard support, arrow-key
+   stepping and screen-reader announcement come from the native element.
+   ============================================================================ */
+.lens-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: ew-resize;
+}
+.lens-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.lens-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+}
+.lens-range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--r-full);
+  background: var(--line-strong);
+}
+
+.lens-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface-1);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+.lens-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface-1);
+  box-shadow: var(--shadow-1);
+}
+
+.lens-range:focus-visible {
+  outline: none;
+}
+.lens-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+.lens-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+/* Recharts paints its own focus/active outlines; suppress them so the
+   system's focus ring is the only one a keyboard user sees. */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}

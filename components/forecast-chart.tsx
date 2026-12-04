@@ -1,355 +1,282 @@
-"use client"
+"use client";
 
-import { useMemo } from "react"
-import { Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ComposedChart } from "recharts"
-import { Loader2, TrendingUp, BarChart3 } from "lucide-react"
-import type { MonthlyDataPoint } from "@/lib/forecast-utils"
+/**
+ * Actual vs forecast, with a measured prediction interval.
+ *
+ * COLOR DECISION, since it is the one most likely to be questioned: actual and
+ * forecast are the SAME HUE, separated by a dash pattern, and the interval is
+ * a wash of that hue. Two different colors would imply two different measures.
+ * There is only one measure here — monthly revenue — split by how much is
+ * known about it. The dash pattern carries that distinction into grayscale
+ * printing and into the legend swatch, where a second hue would not.
+ */
 
-interface ForecastChartProps {
-  data: MonthlyDataPoint[]
-  isLoading: boolean
-  growthRate?: number
-  period?: string
-}
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  ChartFrame,
+  TooltipCard,
+  type SeriesDef,
+  type TableView,
+} from "@/components/ds";
+import {
+  BAR_RADIUS,
+  LINE_WIDTH,
+  compactCurrency,
+  cursorStyle,
+  fullCurrency,
+  gridProps,
+  xAxisProps,
+  yAxisProps,
+} from "@/lib/design/viz";
+import { formatPeriod } from "@/lib/forecast/periods";
+import type { ForecastPoint } from "@/lib/forecast/types";
 
-const COLORS = {
-  actual: "#6366f1",
-  forecast: "#10b981",
-  base: "#94a3b8",
-  confidence: "#a5b4fc",
-  grid: "#e2e8f0",
-  text: "#64748b",
-}
+const ACTUAL = "var(--viz-1)";
+const INK_3 = "var(--ink-3)";
 
-export function ForecastChart({ data, isLoading, growthRate = 2.5, period = "monthly" }: ForecastChartProps) {
-  const chartData = useMemo(() => {
-    return data.map((point) => {
-      const adjustedForecast = point.forecast ? Math.round(point.forecast * (1 + (growthRate - 2.5) / 100)) : null
-      const adjustedBase =
-        point.base && !point.actual ? Math.round(point.base * (1 + ((growthRate - 2.5) / 100) * 0.8)) : point.base
-      const adjustedUpper = point.upperBound ? Math.round(point.upperBound * (1 + (growthRate - 2.5) / 100)) : null
-      const adjustedLower = point.lowerBound ? Math.round(point.lowerBound * (1 + (growthRate - 2.5) / 100)) : null
+type Row = {
+  period: string;
+  label: string;
+  actual: number | null;
+  forecast: number | null;
+  fitted: number | null;
+  /** Lower bound, used as the invisible base of the stacked band. */
+  bandBase: number | null;
+  /** Band thickness, stacked on bandBase to draw the interval. */
+  bandHeight: number | null;
+};
 
-      return {
-        ...point,
-        forecast: adjustedForecast,
-        base: adjustedBase,
-        upperBound: adjustedUpper,
-        lowerBound: adjustedLower,
-        displayDate: point.date,
-      }
-    })
-  }, [data, growthRate])
+export function ForecastChart({
+  points,
+  showFitted = false,
+  caveat,
+  horizon,
+}: {
+  points: ForecastPoint[];
+  showFitted?: boolean;
+  caveat: string;
+  horizon: number;
+}) {
+  const lastActualIndex = points.reduce(
+    (acc, p, i) => (p.actual !== null ? i : acc),
+    -1,
+  );
+  const handoffPeriod =
+    lastActualIndex >= 0 ? points[lastActualIndex].period : null;
 
-  const tableData = useMemo(() => {
-    return chartData.map((point) => {
-      const actualValue = point.actual || 0
-      const scenarioValue = point.forecast || point.actual || 0
-      const baseValue = point.base || 0
-      const lift = baseValue > 0 ? ((scenarioValue - baseValue) / baseValue) * 100 : 0
+  const rows: Row[] = points.map((p, i) => {
+    // At the handoff period the forecast series is seeded with the last actual
+    // so the solid and dashed lines meet instead of leaving a visual gap. This
+    // is a rendering join, not a forecast — the table view and every exported
+    // figure come from `points`, where this period has no forecast value.
+    const isHandoff = i === lastActualIndex;
 
-      return {
-        month: point.date,
-        actual: point.actual,
-        base: baseValue,
-        scenario: scenarioValue,
-        lift: lift,
-        isForecast: point.forecast !== null,
-      }
-    })
-  }, [chartData])
+    const forecast = isHandoff ? p.actual : p.forecast;
+    const lower = isHandoff ? p.actual : p.lower;
+    const upper = isHandoff ? p.actual : p.upper;
 
-  const periodLabel = period === "yearly" ? "Year" : period === "quarterly" ? "Quarter" : "Month"
-  const dataRangeLabel = useMemo(() => {
-    if (chartData.length === 0) return ""
-    if (chartData.length === 1) return chartData[0].date
-    return `${chartData[0].date} - ${chartData[chartData.length - 1].date}`
-  }, [chartData])
+    return {
+      period: p.period,
+      label: formatPeriod(p.period),
+      actual: p.actual,
+      forecast,
+      fitted: showFitted ? p.fitted : null,
+      bandBase: lower,
+      bandHeight: lower !== null && upper !== null ? upper - lower : null,
+    };
+  });
 
-  if (isLoading) {
-    return (
-      <div className="glass-card rounded-2xl p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 rounded-lg bg-indigo-500/10">
-            <TrendingUp className="h-5 w-5 text-indigo-600" />
-          </div>
-          <h3 className="text-xl font-semibold text-foreground">Forecast vs Actuals</h3>
-        </div>
-        <div className="flex h-[520px] items-center justify-center">
-          <Loader2 className="h-10 w-10 animate-spin text-indigo-500" aria-label="Loading chart" />
-        </div>
-      </div>
-    )
-  }
+  const series: SeriesDef[] = [
+    { name: "Actual", color: ACTUAL, shape: "line" },
+    { name: "Forecast", color: ACTUAL, shape: "dashed" },
+    { name: "95% interval", color: ACTUAL, shape: "area" },
+    ...(showFitted
+      ? [{ name: "Model fit (in-sample)", color: INK_3, shape: "dotted" as const }]
+      : []),
+  ];
 
-  if (chartData.length === 0) {
-    return (
-      <div className="glass-card rounded-2xl p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 rounded-lg bg-indigo-500/10">
-            <TrendingUp className="h-5 w-5 text-indigo-600" />
-          </div>
-          <h3 className="text-xl font-semibold text-foreground">Forecast vs Actuals</h3>
-        </div>
-        <div className="flex h-[400px] items-center justify-center text-muted-foreground">
-          No data available for the selected filters
-        </div>
-      </div>
-    )
-  }
+  const table: TableView = {
+    caption: `Monthly revenue: actuals, model forecast and 95% prediction interval across ${points.length} periods.`,
+    columns: ["Period", "Actual", "Forecast", "95% low", "95% high"],
+    rows: points.map((p) => [
+      formatPeriod(p.period),
+      p.actual === null ? "—" : fullCurrency(p.actual),
+      p.forecast === null ? "—" : fullCurrency(p.forecast),
+      p.lower === null ? "—" : fullCurrency(p.lower),
+      p.upper === null ? "—" : fullCurrency(p.upper),
+    ]),
+  };
 
   return (
-    <div className="glass-card rounded-2xl p-8">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-indigo-500/10">
-            <TrendingUp className="h-5 w-5 text-indigo-600" />
-          </div>
-          <div>
-            <h3 className="text-xl font-semibold text-foreground">Forecast vs Actuals</h3>
-            <p className="text-sm text-muted-foreground">
-              {dataRangeLabel} ({chartData.length}{" "}
-              {period === "yearly" ? "years" : period === "quarterly" ? "quarters" : "months"})
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 rounded-full bg-indigo-500" />
-            <span className="text-muted-foreground">Actuals</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-0.5 bg-slate-400" style={{ borderStyle: "dashed" }} />
-            <span className="text-muted-foreground">Base</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 rounded-full bg-emerald-500" />
-            <span className="text-muted-foreground">Scenario</span>
-          </div>
-        </div>
-      </div>
+    <ChartFrame
+      level={2}
+      title="Monthly revenue: actual and forecast"
+      subtitle={`${points.filter((p) => p.actual !== null).length} periods of history, ${horizon} forecast`}
+      series={series}
+      table={table}
+      height={360}
+      footnote={caveat}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+          <defs>
+            <linearGradient id="ffBand" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={ACTUAL} stopOpacity={0.22} />
+              <stop offset="100%" stopColor={ACTUAL} stopOpacity={0.1} />
+            </linearGradient>
+          </defs>
 
-      {/* Chart container */}
-      <div
-        className="h-[400px] w-full"
-        role="img"
-        aria-label="Time series forecast chart showing actual values, forecast, and confidence bands"
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={chartData} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
-            <defs>
-              <linearGradient id="confidenceBand" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
-              </linearGradient>
-              <linearGradient id="actualGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={COLORS.actual} stopOpacity={0.25} />
-                <stop offset="95%" stopColor={COLORS.actual} stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
+          <CartesianGrid {...gridProps} />
 
-            <CartesianGrid strokeDasharray="3 3" stroke={COLORS.grid} opacity={0.6} vertical={false} />
+          <XAxis
+            dataKey="label"
+            {...xAxisProps}
+            minTickGap={28}
+            tickFormatter={(v: string) => v.replace(" 20", " '")}
+          />
+          <YAxis
+            {...yAxisProps}
+            tickFormatter={(v: number) => compactCurrency(v)}
+            domain={[0, "auto"]}
+          />
 
-            <XAxis
-              dataKey="displayDate"
-              stroke={COLORS.text}
-              fontSize={11}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: COLORS.text }}
-              dy={10}
-              interval={period === "monthly" ? 1 : 0}
-              angle={period === "monthly" && chartData.length > 12 ? -45 : 0}
-              textAnchor={period === "monthly" && chartData.length > 12 ? "end" : "middle"}
-            />
+          {/* Interval band: an invisible base plus a visible thickness, stacked.
+              Drawn first so both lines sit on top of it. */}
+          <Area
+            dataKey="bandBase"
+            stackId="ci"
+            stroke="none"
+            fill="none"
+            isAnimationActive={false}
+            legendType="none"
+            activeDot={false}
+          />
+          <Area
+            dataKey="bandHeight"
+            stackId="ci"
+            stroke="none"
+            fill="url(#ffBand)"
+            isAnimationActive={false}
+            legendType="none"
+            activeDot={false}
+            className="viz-mark"
+          />
 
-            <YAxis
-              stroke={COLORS.text}
-              fontSize={11}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: COLORS.text }}
-              tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
-              width={55}
-              dx={-5}
-              domain={["auto", "auto"]}
-            />
-
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "rgba(255, 255, 255, 0.95)",
-                border: "1px solid rgba(99, 102, 241, 0.2)",
-                borderRadius: "12px",
-                boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12)",
-                padding: "12px 16px",
-              }}
-              labelStyle={{ color: "#1e293b", fontWeight: 600, marginBottom: 8, fontSize: 14 }}
-              itemStyle={{ color: COLORS.text, fontSize: 13, padding: "2px 0" }}
-              formatter={(value: number, name: string) => {
-                const labels: Record<string, string> = {
-                  actual: "Actual",
-                  forecast: "Scenario",
-                  base: "Base",
-                  upperBound: "Upper Bound",
-                  lowerBound: "Lower Bound",
-                }
-                return [`$${value?.toLocaleString() ?? "N/A"}`, labels[name] || name]
+          {handoffPeriod ? (
+            <ReferenceLine
+              x={formatPeriod(handoffPeriod)}
+              stroke="var(--line-strong)"
+              strokeDasharray="3 3"
+              label={{
+                value: "forecast →",
+                position: "insideTopRight",
+                fill: "var(--ink-3)",
+                fontSize: 10,
               }}
             />
+          ) : null}
 
-            {/* Confidence band for forecasts */}
-            <Area
-              type="monotone"
-              dataKey="upperBound"
-              stroke="none"
-              fill="url(#confidenceBand)"
-              name="upperBound"
-              legendType="none"
-              connectNulls={false}
-            />
-
-            {/* Actual values area */}
-            <Area
-              type="monotone"
-              dataKey="actual"
-              stroke={COLORS.actual}
-              strokeWidth={2.5}
-              fill="url(#actualGradient)"
-              name="actual"
-              connectNulls={false}
-              dot={{ r: 4, fill: COLORS.actual, strokeWidth: 2, stroke: "#fff" }}
-              activeDot={{ r: 6, fill: COLORS.actual, strokeWidth: 2, stroke: "#fff" }}
-            />
-
-            {/* Base case line */}
+          {showFitted ? (
             <Line
-              type="monotone"
-              dataKey="base"
-              stroke={COLORS.base}
-              strokeWidth={2}
-              strokeDasharray="5 5"
-              name="base"
-              connectNulls
+              dataKey="fitted"
+              stroke={INK_3}
+              strokeWidth={1.5}
+              strokeDasharray="1.5 2.5"
               dot={false}
-              activeDot={{ r: 4, fill: COLORS.base }}
+              isAnimationActive={false}
+              connectNulls
+              className="viz-mark"
             />
+          ) : null}
 
-            {/* Forecast/Scenario line */}
-            <Line
-              type="monotone"
-              dataKey="forecast"
-              stroke="#10b981"
-              strokeWidth={2.5}
-              name="forecast"
-              connectNulls={false}
-              dot={{ r: 4, fill: "#10b981", strokeWidth: 2, stroke: "#fff" }}
-              activeDot={{ r: 6, fill: "#10b981", strokeWidth: 2, stroke: "#fff" }}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
+          <Line
+            dataKey="actual"
+            stroke={ACTUAL}
+            strokeWidth={LINE_WIDTH}
+            dot={false}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface-1)" }}
+            isAnimationActive={false}
+            className="viz-mark"
+          />
+          <Line
+            dataKey="forecast"
+            stroke={ACTUAL}
+            strokeWidth={LINE_WIDTH}
+            strokeDasharray="5 4"
+            dot={false}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface-1)" }}
+            isAnimationActive={false}
+            connectNulls
+            className="viz-mark"
+          />
 
-      {/* Divider */}
-      <div className="my-8 flex items-center gap-4">
-        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-indigo-200 to-transparent" />
-        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-50 border border-indigo-100">
-          <BarChart3 className="h-4 w-4 text-indigo-500" />
-          <span className="text-xs font-semibold text-indigo-600 uppercase tracking-wider">
-            {periodLabel}ly Breakdown
-          </span>
-        </div>
-        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-indigo-200 to-transparent" />
-      </div>
+          <Tooltip
+            cursor={cursorStyle}
+            content={({ active, payload, label }) => {
+              if (!active || !payload?.length) return null;
+              const row = payload[0].payload as Row;
 
-      {/* Data table */}
-      <div className="overflow-hidden rounded-xl border border-border/50 bg-white/50 backdrop-blur-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border/50 bg-gradient-to-r from-indigo-50/80 to-purple-50/80">
-                <th className="px-4 py-3.5 text-left font-semibold text-foreground">{periodLabel}</th>
-                <th className="px-4 py-3.5 text-right font-semibold text-foreground">Actual</th>
-                <th className="px-4 py-3.5 text-right font-semibold text-foreground">Base</th>
-                <th className="px-4 py-3.5 text-right font-semibold text-foreground">Scenario</th>
-                <th className="px-4 py-3.5 text-right font-semibold text-foreground">Lift</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/30">
-              {tableData.map((row, idx) => (
-                <tr
-                  key={idx}
-                  className={`transition-colors hover:bg-white/60 ${row.isForecast ? "bg-emerald-50/30" : ""}`}
-                >
-                  <td className="px-4 py-3 font-medium text-foreground">
-                    <div className="flex items-center gap-2">
-                      {row.month}
-                      {row.isForecast && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-600 font-semibold">
-                          FORECAST
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                    {row.actual ? `$${row.actual.toLocaleString()}` : "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                    ${row.base.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium text-foreground tabular-nums">
-                    ${row.scenario.toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                        row.lift >= 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-red-600"
-                      }`}
-                    >
-                      {row.lift >= 0 ? "+" : ""}
-                      {row.lift.toFixed(1)}%
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            {/* Table footer with totals */}
-            <tfoot>
-              <tr className="border-t-2 border-indigo-200 bg-gradient-to-r from-indigo-50 to-purple-50 font-semibold">
-                <td className="px-4 py-3.5 text-foreground">
-                  Total ({tableData.length} {periodLabel.toLowerCase()}s)
-                </td>
-                <td className="px-4 py-3.5 text-right text-foreground tabular-nums">
-                  $
-                  {tableData
-                    .filter((r) => r.actual)
-                    .reduce((sum, r) => sum + (r.actual || 0), 0)
-                    .toLocaleString()}
-                </td>
-                <td className="px-4 py-3.5 text-right text-muted-foreground tabular-nums">
-                  ${tableData.reduce((sum, r) => sum + r.base, 0).toLocaleString()}
-                </td>
-                <td className="px-4 py-3.5 text-right text-foreground tabular-nums">
-                  ${tableData.reduce((sum, r) => sum + r.scenario, 0).toLocaleString()}
-                </td>
-                <td className="px-4 py-3.5 text-right">
-                  {tableData.reduce((sum, r) => sum + r.base, 0) > 0 && (
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600">
-                      +
-                      {(
-                        ((tableData.reduce((sum, r) => sum + r.scenario, 0) -
-                          tableData.reduce((sum, r) => sum + r.base, 0)) /
-                          tableData.reduce((sum, r) => sum + r.base, 0)) *
-                        100
-                      ).toFixed(1)}
-                      %
-                    </span>
-                  )}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-    </div>
-  )
+              const rowsOut: {
+                label: string;
+                value: string;
+                color?: string;
+                shape?: SeriesDef["shape"];
+              }[] = [];
+
+              if (row.actual !== null) {
+                rowsOut.push({
+                  label: "Actual",
+                  value: fullCurrency(row.actual),
+                  color: ACTUAL,
+                  shape: "line",
+                });
+              }
+              // Suppress the handoff join, which is the actual repeated.
+              if (row.forecast !== null && row.actual === null) {
+                rowsOut.push({
+                  label: "Forecast",
+                  value: fullCurrency(row.forecast),
+                  color: ACTUAL,
+                  shape: "dashed",
+                });
+                if (row.bandBase !== null && row.bandHeight !== null) {
+                  rowsOut.push({
+                    label: "95% interval",
+                    value: `${compactCurrency(row.bandBase)} – ${compactCurrency(
+                      row.bandBase + row.bandHeight,
+                    )}`,
+                    color: ACTUAL,
+                    shape: "area",
+                  });
+                }
+              }
+              if (row.fitted !== null) {
+                rowsOut.push({
+                  label: "Model fit",
+                  value: fullCurrency(row.fitted),
+                  color: INK_3,
+                  shape: "dotted",
+                });
+              }
+              if (rowsOut.length === 0) return null;
+
+              return <TooltipCard heading={String(label)} rows={rowsOut} />;
+            }}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </ChartFrame>
+  );
 }
+
+export { BAR_RADIUS };
