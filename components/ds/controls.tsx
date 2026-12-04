@@ -136,6 +136,9 @@ export function LabeledSlider({
           {format(value)}
         </output>
       </div>
+      {/* The hint sits between the label and the track, not under it: below a
+          full-width track it reads as a caption for whatever comes next. */}
+      {hint ? <p className="mt-0.5 text-micro leading-snug text-ink-3">{hint}</p> : null}
       <input
         id={id}
         type="range"
@@ -147,7 +150,6 @@ export function LabeledSlider({
         onChange={(e) => onChange(Number(e.target.value))}
         className="lens-range mt-2 w-full"
       />
-      {hint ? <p className="mt-1.5 text-micro leading-snug text-ink-3">{hint}</p> : null}
     </div>
   );
 }
@@ -192,8 +194,14 @@ export function Field({
   );
 }
 
+/**
+ * Width is deliberately NOT set here. `w-full` baked into a shared class loses
+ * to nothing — a `w-24` added at the call site has the same specificity, so
+ * which one wins depends on stylesheet order rather than on what was written
+ * last. Every call site states its own width.
+ */
 export const inputClass =
-  "h-9 w-full rounded-md border border-line-strong bg-surface-1 px-2.5 text-sm text-ink-1 placeholder:text-ink-3 focus-visible:border-accent";
+  "h-9 rounded-md border border-line-strong bg-surface-1 px-2.5 text-sm text-ink-1 placeholder:text-ink-3 focus-visible:border-accent";
 
 export const textareaClass =
   "min-h-28 w-full rounded-md border border-line-strong bg-surface-1 p-2.5 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus-visible:border-accent";

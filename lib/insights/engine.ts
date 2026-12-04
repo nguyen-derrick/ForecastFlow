@@ -161,6 +161,8 @@ export function list(items: string[], conjunction = "and"): string {
  * does not claim more precision than a share of a small book supports.
  */
 export function qualifier(share: number): string {
+  if (share >= 0.995) return "all";
+  if (share >= 0.85) return "almost all";
   if (share >= 0.66) return "most";
   if (share >= 0.45) return "nearly half";
   if (share >= 0.25) return "a quarter";
