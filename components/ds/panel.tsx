@@ -38,7 +38,7 @@ type PanelHeaderProps = {
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
   /** Heading level — pick the one that fits the page outline, not the size. */
-  level?: 2 | 3 | 4;
+  level?: 1 | 2 | 3 | 4;
   className?: string;
   id?: string;
 };
@@ -51,7 +51,7 @@ export function PanelHeader({
   className = "",
   id,
 }: PanelHeaderProps) {
-  const Heading = `h${level}` as "h2" | "h3" | "h4";
+  const Heading = `h${level}` as "h1" | "h2" | "h3" | "h4";
   return (
     <div className={`flex items-start justify-between gap-4 ${className}`}>
       <div className="min-w-0">

@@ -11,6 +11,7 @@ import { runForecast } from "./forecast";
 import { generateHistory, generateShortHistory, SEASONAL_SHAPE } from "./generate";
 import { addMonths, formatPeriod, formatQuarter, parsePeriod } from "./periods";
 import { observationsToCsv, parseCsv, parseNumber, parsePeriodLoose } from "./csv";
+import { liveSeasonalIndices, seasonalSwing } from "./seasonality";
 import { NEUTRAL_SCENARIO, type Observation } from "./types";
 
 /* -------------------------------------------------------------------------- */
@@ -604,5 +605,63 @@ describe("parseCsv", () => {
     const reparsed = parseCsv(observationsToCsv(original));
     expect(reparsed.errors).toEqual([]);
     expect(reparsed.observations).toEqual(original);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Seasonal index extraction                                                  */
+/* -------------------------------------------------------------------------- */
+
+describe("liveSeasonalIndices", () => {
+  it("returns nothing for a non-seasonal model", () => {
+    const short = generateShortHistory();
+    const f = fit(short.map((o) => o.revenue));
+    expect(f.params.kind).toBe("holt-damped");
+    expect(liveSeasonalIndices(f, short)).toEqual([]);
+  });
+
+  it("returns all twelve months in calendar order", () => {
+    const history = generateHistory({ seed: 11 });
+    const f = fit(history.map((o) => o.revenue));
+    const idx = liveSeasonalIndices(f, history);
+
+    expect(idx).toHaveLength(12);
+    expect(idx.map((i) => i.monthIndex)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    ]);
+    expect(idx[0].monthName).toBe("January");
+    expect(idx[11].monthShort).toBe("Dec");
+    expect(idx.every((i) => Number.isFinite(i.value))).toBe(true);
+  });
+
+  it("labels months correctly whatever month the series ends on", () => {
+    // The offset bug this guards against would rotate every label. Ending the
+    // history in different months must not move December's index.
+    for (const start of ["2023-01", "2023-04", "2023-08", "2023-11"]) {
+      const history = generateHistory({ months: 36, startPeriod: start, noise: 0.01 });
+      const f = fit(history.map((o) => o.revenue));
+      const idx = liveSeasonalIndices(f, history);
+      expect(idx).toHaveLength(12);
+
+      const dec = idx.find((i) => i.monthShort === "Dec") as { value: number };
+      const aug = idx.find((i) => i.monthShort === "Aug") as { value: number };
+      // The generator makes December the strongest month and August the weakest,
+      // so a correctly aligned extraction must recover that ordering.
+      expect(dec.value).toBeGreaterThan(aug.value);
+    }
+  });
+
+  it("recovers the generator's peak and trough months", () => {
+    const history = generateHistory({ months: 48, noise: 0.005 });
+    const f = fit(history.map((o) => o.revenue));
+    const swing = seasonalSwing(liveSeasonalIndices(f, history));
+    expect(swing).not.toBeNull();
+    expect(swing?.peak.monthShort).toBe("Dec");
+    expect(swing?.trough.monthShort).toBe("Aug");
+    expect(swing?.swing).toBeGreaterThan(0);
+  });
+
+  it("returns null swing when there is no seasonal component", () => {
+    expect(seasonalSwing([])).toBeNull();
   });
 });

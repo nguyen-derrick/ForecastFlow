@@ -20,6 +20,7 @@ import {
 } from "./engine";
 import { compactCurrency, metric, percent } from "@/lib/design/viz";
 import { formatPeriod } from "@/lib/forecast/periods";
+import { liveSeasonalIndices, seasonalSwing } from "@/lib/forecast/seasonality";
 import type { ForecastOutput } from "@/lib/forecast/forecast";
 import type { Observation, Scenario } from "@/lib/forecast/types";
 
@@ -29,11 +30,6 @@ export interface ForecastInsightInput {
   scenario: Scenario;
   horizon: number;
 }
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
 
 export const FORECAST_RULES: Rule<ForecastInsightInput>[] = [
   /* ---------------------------------------------------------------------- */
@@ -214,55 +210,37 @@ export const FORECAST_RULES: Rule<ForecastInsightInput>[] = [
     describes:
       "Extracts the strongest and weakest periods from the fitted seasonal indices.",
     evaluate: ({ output, observations }) => {
-      const { params, state } = output.fitResult;
-      if (params.kind !== "holt-winters-additive") return null;
+      const indices = liveSeasonalIndices(output.fitResult, observations);
+      const swingInfo = seasonalSwing(indices);
+      if (!swingInfo) return null;
 
-      const m = params.seasonLength as number;
-      if (m !== 12) return null;
-
-      // The live seasonal estimates are the last m entries written.
-      const n = observations.length;
-      const live: { monthIndex: number; value: number }[] = [];
-      for (let h = 0; h < m; h++) {
-        const value = state.seasonals[n + h];
-        if (typeof value !== "number" || !Number.isFinite(value)) continue;
-        // seasonals[n + h] applies to the period at horizon h+1.
-        const lastMonth = Number(observations[n - 1].period.slice(5, 7)) - 1;
-        live.push({ monthIndex: (lastMonth + 1 + h) % 12, value });
-      }
-      if (live.length < m) return null;
-
-      const sorted = [...live].sort((a, b) => b.value - a.value);
-      const peak = sorted[0];
-      const trough = sorted[sorted.length - 1];
-      const swing = peak.value - trough.value;
-
+      const { peak, trough, swing } = swingInfo;
       const meanRevenue =
         observations.reduce((a, o) => a + o.revenue, 0) / observations.length;
       const swingPct = (swing / meanRevenue) * 100;
 
-      const strong = sorted
+      const strong = [...indices]
+        .sort((a, b) => b.value - a.value)
         .filter((s) => s.value > 0)
         .slice(0, 3)
-        .map((s) => MONTH_NAMES[s.monthIndex]);
+        .map((s) => s.monthName);
 
       return {
         severity: "info" as const,
-        title: `${MONTH_NAMES[peak.monthIndex]} runs ${compactCurrency(Math.abs(peak.value))} above trend, ${MONTH_NAMES[trough.monthIndex]} runs below it`,
+        title: `${peak.monthName} runs ${compactCurrency(Math.abs(peak.value))} above trend, ${trough.monthName} runs below it`,
         body: sentence(
-          `The fitted seasonal indices put ${MONTH_NAMES[peak.monthIndex]} at`,
+          `The fitted seasonal indices put ${peak.monthName} at`,
           `${compactCurrency(peak.value)} relative to the underlying level and`,
-          `${MONTH_NAMES[trough.monthIndex]} at`,
-          `${compactCurrency(trough.value)} — a peak-to-trough swing of`,
-          `${compactCurrency(swing)}, or ${percent(swingPct, 0)} of average`,
-          "monthly revenue.",
+          `${trough.monthName} at ${compactCurrency(trough.value)} — a`,
+          `peak-to-trough swing of ${compactCurrency(swing)}, or`,
+          `${percent(swingPct, 0)} of average monthly revenue.`,
           strong.length > 1
             ? `${list(strong)} all sit above trend, so a quarter-on-quarter comparison that crosses them will flatter itself.`
             : "",
         ),
         evidence: [
-          { label: `Peak (${MONTH_NAMES[peak.monthIndex]})`, value: compactCurrency(peak.value) },
-          { label: `Trough (${MONTH_NAMES[trough.monthIndex]})`, value: compactCurrency(trough.value) },
+          { label: `Peak (${peak.monthShort})`, value: compactCurrency(peak.value) },
+          { label: `Trough (${trough.monthShort})`, value: compactCurrency(trough.value) },
           { label: "Swing", value: compactCurrency(swing) },
           { label: "As share of average month", value: percent(swingPct) },
         ],
@@ -272,8 +250,6 @@ export const FORECAST_RULES: Rule<ForecastInsightInput>[] = [
       };
     },
   },
-
-  /* ---------------------------------------------------------------------- */
   {
     id: "recent-fit",
     describes:
