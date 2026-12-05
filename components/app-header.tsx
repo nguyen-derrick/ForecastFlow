@@ -28,7 +28,7 @@ export function AppHeader() {
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" className="group flex items-baseline gap-1.5">
             <span className="text-md font-semibold tracking-[-0.02em] text-ink-1">
-              Forecast<span className="text-accent-ink">Flow</span>
+              Forecast<span className="text-brand-ink">Flow</span>
             </span>
           </Link>
           <Tag>

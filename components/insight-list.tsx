@@ -117,7 +117,7 @@ export function InsightList<TInput>({
               ) : null}
 
               {insight.recommendation ? (
-                <p className="mt-3 border-l-2 border-accent pl-3 text-xs leading-snug text-ink-2">
+                <p className="mt-3 border-l-2 border-brand pl-3 text-xs leading-snug text-ink-2">
                   <span className="font-semibold text-ink-1">Do this: </span>
                   {insight.recommendation}
                 </p>
