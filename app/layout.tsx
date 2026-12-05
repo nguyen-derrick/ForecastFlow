@@ -72,7 +72,7 @@ function SiteFooter() {
             href="https://github.com/nguyen-derrick/ForecastFlow"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent-ink hover:underline"
+            className="text-brand-ink hover:underline"
           >
             Source
           </a>
@@ -80,7 +80,7 @@ function SiteFooter() {
             href="https://www.linkedin.com/in/nguyen-derrick/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent-ink hover:underline"
+            className="text-brand-ink hover:underline"
           >
             LinkedIn
           </a>

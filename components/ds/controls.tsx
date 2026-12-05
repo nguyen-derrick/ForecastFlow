@@ -22,7 +22,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const BUTTON_VARIANT = {
   primary:
-    "bg-accent text-white border-transparent hover:brightness-110 active:brightness-95",
+    "bg-brand text-white border-transparent hover:brightness-110 active:brightness-95",
   secondary:
     "bg-surface-1 text-ink-1 border-line-strong hover:bg-surface-2",
   ghost:
@@ -201,7 +201,7 @@ export function Field({
  * last. Every call site states its own width.
  */
 export const inputClass =
-  "h-9 rounded-md border border-line-strong bg-surface-1 px-2.5 text-sm text-ink-1 placeholder:text-ink-3 focus-visible:border-accent";
+  "h-9 rounded-md border border-line-strong bg-surface-1 px-2.5 text-sm text-ink-1 placeholder:text-ink-3 focus-visible:border-brand";
 
 export const textareaClass =
-  "min-h-28 w-full rounded-md border border-line-strong bg-surface-1 p-2.5 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus-visible:border-accent";
+  "min-h-28 w-full rounded-md border border-line-strong bg-surface-1 p-2.5 font-mono text-xs leading-relaxed text-ink-1 placeholder:text-ink-3 focus-visible:border-brand";

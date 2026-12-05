@@ -111,7 +111,7 @@ export default function DataPage() {
               <div
                 key={key}
                 className={`rounded-md border p-4 ${
-                  active ? "border-accent bg-accent-wash" : "border-line bg-surface-2"
+                  active ? "border-brand bg-brand-wash" : "border-line bg-surface-2"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">

@@ -18,7 +18,7 @@ export function Sparkline({
   values,
   width = 72,
   height = 24,
-  color = "var(--accent)",
+  color = "var(--brand)",
   label,
 }: {
   values: number[];

@@ -2,7 +2,7 @@
    Lens Design System — shared tokens
    ----------------------------------------------------------------------------
    This file is intentionally IDENTICAL in ChurnLens and ForecastFlow so the two
-   apps read as one system. Only the accent ramp is overridden, per app, in that
+   apps read as one system. Only the brand ramp is overridden, per app, in that
    app's globals.css (ChurnLens: violet. ForecastFlow: blue).
 
    Provenance of the visualization palette
@@ -96,11 +96,11 @@
   --on-fill: #ffffff;
   --on-fill-inverted: #0b0b0b; /* on yellow and on warning only */
 
-  /* -- accent: overridden per app in globals.css ---------------------------- */
-  --accent: #1b64be;
-  --accent-ink: #1b64be;
-  --accent-wash: #eef4fc;
-  --accent-ring: rgba(37, 125, 224, 0.35);
+  /* -- brand: overridden per app in globals.css ---------------------------- */
+  --brand: #1b64be;
+  --brand-ink: #1b64be;
+  --brand-wash: #eef4fc;
+  --brand-ring: rgba(37, 125, 224, 0.35);
 
   /* -- type scale ----------------------------------------------------------- */
   --text-micro: 0.6875rem; /* 11px — table meta, axis ticks */
@@ -186,10 +186,10 @@
   --on-fill: #ffffff;
   --on-fill-inverted: #0b0b0b;
 
-  --accent: #519ced;
-  --accent-ink: #6aabf1;
-  --accent-wash: #16263c;
-  --accent-ring: rgba(81, 156, 237, 0.4);
+  --brand: #519ced;
+  --brand-ink: #6aabf1;
+  --brand-wash: #16263c;
+  --brand-ring: rgba(81, 156, 237, 0.4);
 }
 
 /* ============================================================================
@@ -241,9 +241,9 @@
   --color-on-fill: var(--on-fill);
   --color-on-fill-inverted: var(--on-fill-inverted);
 
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-wash: var(--accent-wash);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-wash: var(--brand-wash);
 
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
@@ -286,7 +286,7 @@ body {
 }
 
 ::selection {
-  background: var(--accent-ring);
+  background: var(--brand-ring);
 }
 
 * {
@@ -295,7 +295,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
@@ -357,7 +357,7 @@ body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--brand);
   border: 2px solid var(--surface-1);
   box-shadow: var(--shadow-1);
   transition: box-shadow var(--dur-fast) var(--ease);
@@ -366,7 +366,7 @@ body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--brand);
   border: 2px solid var(--surface-1);
   box-shadow: var(--shadow-1);
 }
@@ -375,10 +375,10 @@ body {
   outline: none;
 }
 .lens-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--accent-ring);
+  box-shadow: 0 0 0 4px var(--brand-ring);
 }
 .lens-range:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px var(--accent-ring);
+  box-shadow: 0 0 0 4px var(--brand-ring);
 }
 
 /* Recharts paints its own focus/active outlines; suppress them so the

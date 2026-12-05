@@ -4,27 +4,86 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ----------------------------------------------------------------------------
-   ForecastFlow accent: BLUE.
+   ForecastFlow brand hue: BLUE.
    Blue is also the sequential hue and the first categorical slot, which is
    intentional here: this app's whole subject is one measure (revenue) split by
    certainty, so actual, forecast and interval are all steps and dash patterns
    of a single hue rather than competing colors.
    --------------------------------------------------------------------------- */
 :root {
-  --accent: #1b64be;        /* 5.81:1 on white */
-  --accent-ink: #1b64be;
-  --accent-wash: #eef4fc;
-  --accent-ring: rgba(37, 125, 224, 0.35);
+  --brand: #1b64be;        /* 5.81:1 on white */
+  --brand-ink: #1b64be;
+  --brand-wash: #eef4fc;
+  --brand-ring: rgba(37, 125, 224, 0.35);
 }
 
 .dark {
-  --accent: #519ced;
-  --accent-ink: #6aabf1;    /* 7.50:1 on #14161b */
-  --accent-wash: #16263c;
-  --accent-ring: rgba(81, 156, 237, 0.4);
+  --brand: #519ced;
+  --brand-ink: #6aabf1;    /* 7.50:1 on #14161b */
+  --brand-wash: #16263c;
+  --brand-ring: rgba(81, 156, 237, 0.4);
 }
 
 @theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", monospace;
+}
+
+/* ----------------------------------------------------------------------------
+   shadcn/ui compatibility layer.
+
+   This project is connected to v0, and v0 writes shadcn components. Those
+   components are hardcoded to Tailwind classes built on the names below
+   (bg-background, text-muted-foreground, border-border, ...). Without them a
+   generated component renders unstyled or transparent.
+
+   Rather than ship a second palette, every name here is an alias onto a token
+   this design system already defines. A component v0 drops in therefore comes
+   out in the app's own colours, in both themes, with nothing to reconcile by
+   hand. This is the whole reason `--accent` was renamed to `--brand`: shadcn
+   claims the name `--accent` for a muted hover surface, not a brand colour.
+   --------------------------------------------------------------------------- */
+:root {
+  --background: var(--plane);
+  --foreground: var(--ink-1);
+  --card: var(--surface-1);
+  --card-foreground: var(--ink-1);
+  --popover: var(--surface-1);
+  --popover-foreground: var(--ink-1);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink-1);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--surface-2);          /* shadcn's accent is a hover surface */
+  --accent-foreground: var(--ink-1);
+  --destructive: var(--critical);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--brand);
+  --radius: var(--r-md);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }

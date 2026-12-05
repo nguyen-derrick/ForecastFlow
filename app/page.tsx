@@ -29,7 +29,7 @@ export default function ForecastPage() {
         />
         <p className="mt-4 text-sm text-ink-2">
           Load a different dataset or a longer series on the{" "}
-          <Link href="/data" className="text-accent-ink hover:underline">
+          <Link href="/data" className="text-brand-ink hover:underline">
             Data
           </Link>{" "}
           page.
