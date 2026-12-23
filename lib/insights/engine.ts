@@ -1,38 +1,10 @@
 /**
- * Insight engine — deterministic narrative generation
- * =============================================================================
- * WHAT THIS IS, PLAINLY
+ * Insight engine.
  *
- * A rule engine that reads the data and writes sentences about it. Given the
- * same input it produces byte-identical output, every time. There is no model,
- * no API call, no sampling, no temperature, and no network.
- *
- * It is NOT labeled "AI" anywhere in the UI, and it should not be described
- * that way. Calling a rule engine "AI-powered" is the kind of claim that
- * collapses the moment somebody opens the source, and the claim is not needed:
- * deterministic generation has real advantages worth stating out loud.
- *
- * WHY THIS INSTEAD OF AN LLM
- *
- *  1. It cannot hallucinate a number. Every figure in every sentence is
- *     computed from the input and carried in `evidence`, so the prose and the
- *     dashboard can never disagree.
- *  2. It is testable. A rule is a pure function, so "does this fire on this
- *     book, and does it say the right thing" is an ordinary unit test. You
- *     cannot unit-test a paragraph from a language model.
- *  3. It is free and instant. No key, no rate limit, no cold start, no bill
- *     that grows with traffic, and it still works in five years with the demo
- *     link in a resume.
- *  4. It respects the privacy architecture. Both apps score data entirely in
- *     the browser; sending that data to an inference endpoint to get a
- *     sentence back would throw that property away for a cosmetic gain.
- *
- * The honest trade-off, stated as plainly as the advantages: an LLM would
- * generalize to findings nobody wrote a rule for, and would phrase things more
- * naturally. This engine only ever finds what it was taught to look for, and
- * its register is fixed. For a bounded domain with a known set of questions,
- * that ceiling is acceptable; for open-ended summarization it would not be.
- * =============================================================================
+ * Runs plain rules over the forecast and writes sentences about it. There is
+ * no language model and no network call: the same data always produces the
+ * same words, and every figure is computed and carried in `evidence`, so each
+ * rule can be unit tested.
  */
 
 /** Ordered worst-to-best. The order is the display order. */
@@ -45,15 +17,6 @@ const SEVERITY_RANK: Record<Severity, number> = {
   info: 3,
   good: 4,
 };
-
-/** Maps a finding's severity to the design system's status tones. */
-export const SEVERITY_TONE = {
-  critical: "critical",
-  serious: "serious",
-  warning: "warning",
-  info: "neutral",
-  good: "good",
-} as const;
 
 /**
  * A number that appears in the prose, carried separately so the UI can show
@@ -74,7 +37,7 @@ export interface Insight {
   /** Two or three sentences, composed from the data. */
   body: string;
   evidence: Evidence[];
-  /** What to actually do. Omitted when the honest answer is "nothing yet". */
+  /** What to do about it, when there is something to do. */
   recommendation?: string;
   /**
    * How much of the subject this finding covers — share of MRR, share of
@@ -197,7 +160,7 @@ export function describeMethod<TInput>(rules: Rule<TInput>[]): {
   return {
     summary: sentence(
       `These findings come from ${plural(rules.length, "deterministic check")}`,
-      "run against the current data — not from a language model.",
+      "run against the current data, not from a language model.",
       "Each one is a pure function, so the same data always produces the same",
       "sentences, and every figure quoted below is computed from the data",
       "rather than written by hand.",

@@ -1,41 +1,27 @@
 /**
  * Rolling-origin backtesting.
  * =============================================================================
- * The number that matters about a forecast is how wrong it was on data it had
- * never seen. This module is the whole reason the accuracy figures in the UI
- * mean anything.
+ * The number that matters about a forecast is how far off it was on months it
+ * had never seen.
  *
- * WHAT WAS HERE BEFORE, AND WHY IT WAS REPLACED
+ * Walk an origin forward through the series. At each origin, fit on the data
+ * up to that point ONLY, forecast ahead, and score against the months that
+ * follow. Everything is refitted at every origin: fit once on the whole series
+ * and the parameters have already seen the months being predicted.
  *
- * The previous implementation compared each actual against `base`, and `base`
- * was defined two lines earlier as `actual * 0.95`. So it reported the error
- * of a 5% offset it had invented itself: MAPE came out near 5 whatever the
- * data did, and when the series was short it returned a hardcoded
- * `{ mae: 45.2, rmse: 52.8, mape: 3.2 }`. None of it measured a forecast.
+ * Four methods are scored on exactly the same months:
  *
- * HOW IT WORKS NOW
- *
- * Walk the origin forward through the series. At each origin, fit on the data
- * up to that point ONLY, forecast forward, and score against the actuals that
- * follow. Refitting at every origin is the expensive but correct choice: fit
- * once on everything and the parameters have already seen the test set, which
- * flatters the model.
- *
- * Reported alongside the model, never without it:
- *
+ *   model           exponential smoothing (see holt-winters.ts)
+ *   linear          straight-line trend by least squares
  *   naive           repeat the last value
  *   seasonal naive  repeat the value one season ago
- *   MASE            model MAE / in-sample one-step naive MAE
- *
- * MASE is the honest headline. Below 1 the model beats the naive benchmark;
- * at or above 1 it does not, and the right engineering answer is to ship the
- * naive forecast and say so. A forecast with a good-looking MAPE that loses to
- * "same as last month" is not a good forecast.
  * =============================================================================
  */
 
 import { canFitSeasonality, fit, project } from "./holt-winters";
+import { fitLine, projectLine } from "./linear-regression";
 import type {
+  BacktestPoint,
   BacktestResult,
   ErrorMetrics,
   HorizonError,
@@ -91,8 +77,12 @@ function summarize(
   };
 }
 
+/** Revenue cannot be negative, so no method is scored on a negative guess. */
+const floorAtZero = (values: number[]) => values.map((v) => Math.max(0, v));
+
 /**
- * Evaluates the model and both naive baselines over rolling origins.
+ * Evaluates the model, a straight line and two repeat-the-past baselines over
+ * rolling origins.
  *
  * @param horizon how many steps ahead to score at each origin
  * @param minTrain smallest training window; defaults to what the model needs
@@ -116,56 +106,57 @@ export function backtest(
 
   const scale = scalingFactor(y, m);
 
-  const modelErrors: number[] = [];
-  const modelActuals: number[] = [];
-  const naiveErrors: number[] = [];
-  const naiveActuals: number[] = [];
-  const seasonalErrors: number[] = [];
-  const seasonalActuals: number[] = [];
-  const perHorizon = new Map<number, number[]>();
-
+  const points: BacktestPoint[] = [];
   let origins = 0;
 
   for (let t = minTrain; t < y.length; t++) {
     const train = y.slice(0, t);
     const stepsAvailable = Math.min(horizon, y.length - t);
-    if (stepsAvailable < 1) break;
 
-    let predictions: number[];
+    let model: number[];
     try {
       const f = fit(train, {
         seasonLength: m,
         forceKind: options.forceKind,
       });
-      predictions = project(f, train.length, stepsAvailable);
+      model = floorAtZero(project(f, train.length, stepsAvailable));
     } catch {
-      // Too little data at this origin — skip it rather than fabricate.
+      // Too little data at this origin, so there is nothing to score.
       continue;
     }
+    const linear = floorAtZero(
+      projectLine(fitLine(train), train.length, stepsAvailable),
+    );
 
     origins++;
 
     for (let h = 1; h <= stepsAvailable; h++) {
-      const actual = y[t + h - 1];
-      const e = actual - predictions[h - 1];
-
-      modelErrors.push(e);
-      modelActuals.push(actual);
-
-      if (!perHorizon.has(h)) perHorizon.set(h, []);
-      (perHorizon.get(h) as number[]).push(e);
-
-      // Naive: the last observed value, held flat across the horizon.
-      naiveErrors.push(actual - train[train.length - 1]);
-      naiveActuals.push(actual);
-
-      // Seasonal naive: the value one full season before the target period.
-      const seasonalIdx = t + h - 1 - m;
-      if (seasonalIdx >= 0) {
-        seasonalErrors.push(actual - y[seasonalIdx]);
-        seasonalActuals.push(actual);
-      }
+      const index = t + h - 1;
+      // One full season before the predicted month, and only if that month was
+      // already known at this origin.
+      const lastSeason = index - m;
+      points.push({
+        index,
+        horizon: h,
+        actual: y[index],
+        model: model[h - 1],
+        linear: linear[h - 1],
+        naive: train[t - 1],
+        seasonalNaive:
+          lastSeason >= 0 && lastSeason < t ? y[lastSeason] : null,
+      });
     }
+  }
+
+  const actuals = points.map((p) => p.actual);
+  const score = (predict: (p: BacktestPoint) => number) =>
+    summarize(points.map((p) => p.actual - predict(p)), actuals, scale);
+
+  const perHorizon = new Map<number, number[]>();
+  for (const p of points) {
+    const errors = perHorizon.get(p.horizon) ?? [];
+    errors.push(p.actual - p.model);
+    perHorizon.set(p.horizon, errors);
   }
 
   const byHorizon: HorizonError[] = [...perHorizon.entries()]
@@ -187,11 +178,14 @@ export function backtest(
     });
 
   return {
-    model: summarize(modelErrors, modelActuals, scale),
-    naive: summarize(naiveErrors, naiveActuals, scale),
-    seasonalNaive: seasonalErrors.length
-      ? summarize(seasonalErrors, seasonalActuals, scale)
-      : null,
+    model: score((p) => p.model),
+    linear: score((p) => p.linear),
+    naive: score((p) => p.naive),
+    seasonalNaive:
+      points.length > 0 && points.every((p) => p.seasonalNaive !== null)
+        ? score((p) => p.seasonalNaive as number)
+        : null,
+    points,
     byHorizon,
     origins,
     horizon,
@@ -199,8 +193,8 @@ export function backtest(
       `Rolling-origin backtest: the model was refitted from scratch at ` +
       `${origins} successive origins and scored up to ${horizon} ` +
       `${horizon === 1 ? "period" : "periods"} past each one, on ` +
-      `${modelErrors.length} out-of-sample ${
-        modelErrors.length === 1 ? "point" : "points"
+      `${points.length} out-of-sample ${
+        points.length === 1 ? "point" : "points"
       } in total. Training data never includes the period being predicted.`,
   };
 }

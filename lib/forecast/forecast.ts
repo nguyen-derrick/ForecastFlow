@@ -1,9 +1,14 @@
 /**
- * Forecast orchestration: fit, project, interval, scenario.
+ * Forecast orchestration.
  * =============================================================================
- * This is the one function the UI calls. Everything it returns is computed
- * from the observations passed in — there are no hardcoded future values
- * anywhere in this codebase, which is the whole point of the rewrite.
+ * Two steps, split because they cost very different amounts:
+ *
+ *   analyze        fit the model and backtest it. Depends on the data only.
+ *   buildForecast  project ahead, add the range and apply the what-if
+ *                  settings. Cheap enough to run on every slider movement.
+ *
+ * `runForecast` does both. Everything returned is computed from the
+ * observations passed in.
  * =============================================================================
  */
 
@@ -19,7 +24,7 @@ import type {
 } from "./types";
 import { NEUTRAL_SCENARIO } from "./types";
 
-/** 95% interval. 1.96 assumes roughly normal errors — see intervalCaveat. */
+/** 95% interval. 1.96 assumes roughly normal errors; see intervalCaveat. */
 const Z_95 = 1.96;
 
 export interface ForecastOutput {
@@ -28,7 +33,7 @@ export interface ForecastOutput {
   accuracy: BacktestResult;
   /** Sustained multiplier the scenario applied to every forecast period. */
   spendMultiplier: number;
-  /** Honest note on what the interval does and does not account for. */
+  /** Note on what the interval does and does not account for. */
   intervalCaveat: string;
   /** Total of the forecast periods only, after the scenario. */
   forecastTotal: number;
@@ -36,42 +41,58 @@ export interface ForecastOutput {
   baselineTotal: number;
 }
 
+/** Everything about a dataset that the what-if settings cannot change. */
+export interface Analysis {
+  /** Input in calendar order. */
+  observations: Observation[];
+  fitResult: FitResult;
+  accuracy: BacktestResult;
+}
+
 /**
  * Interval half-width at horizon h, in currency units.
  *
- * Widths come from the SPREAD OF ACTUAL BACKTEST ERRORS at each horizon, not
+ * Widths come from the size of actual backtest errors at each horizon, not
  * from a closed-form variance that assumes the model is correctly specified.
- * If the model is systematically wrong three months out, that shows up as a
- * wide interval three months out.
+ * RMSE is used rather than the standard deviation because the standard
+ * deviation is measured around the average error: a model that is always 10%
+ * low would look precise. RMSE counts that miss.
  *
- * Past the backtested range the last measured SD is extended by sqrt(h/hMax),
- * the random-walk rate. That is an assumption, not a measurement, and
- * `intervalCaveat` says so in the UI.
+ * The width never shrinks as the horizon grows. Past the backtested range it
+ * is extended by sqrt(h/hMax), the random-walk rate. That part is an
+ * assumption, not a measurement, and `intervalCaveat` says so.
  */
 function halfWidth(accuracy: BacktestResult, h: number): number {
   const byH = accuracy.byHorizon;
   if (byH.length === 0) return 0;
 
-  const exact = byH.find((e) => e.horizon === h);
-  if (exact) return Z_95 * exact.sd;
+  const widest = Math.max(
+    ...byH.filter((e) => e.horizon <= h).map((e) => e.rmse),
+  );
+  const tested = byH[byH.length - 1].horizon;
+  return Z_95 * widest * Math.sqrt(Math.max(1, h / tested));
+}
 
-  const last = byH[byH.length - 1];
-  return Z_95 * last.sd * Math.sqrt(h / last.horizon);
+export interface ForecastOptions {
+  horizon?: number;
+  seasonLength?: number;
+  scenario?: Scenario;
+  /** Horizon the backtest scores at each origin. */
+  backtestHorizon?: number;
 }
 
 export function runForecast(
   observations: Observation[],
-  options: {
-    horizon?: number;
-    seasonLength?: number;
-    scenario?: Scenario;
-    /** Horizon the backtest scores at each origin. */
-    backtestHorizon?: number;
-  } = {},
+  options: ForecastOptions = {},
 ): ForecastOutput {
-  const horizon = options.horizon ?? 12;
+  return buildForecast(analyze(observations, options), options);
+}
+
+export function analyze(
+  observations: Observation[],
+  options: Pick<ForecastOptions, "seasonLength" | "backtestHorizon"> = {},
+): Analysis {
   const seasonLength = options.seasonLength ?? 12;
-  const scenario = options.scenario ?? NEUTRAL_SCENARIO;
 
   if (observations.length < 4) {
     throw new Error(
@@ -82,19 +103,29 @@ export function runForecast(
   const sorted = [...observations].sort((a, b) => a.period.localeCompare(b.period));
   const y = sorted.map((o) => o.revenue);
 
-  const fitResult = fit(y, { seasonLength });
-  const accuracy = backtest(y, {
-    seasonLength,
-    horizon: Math.min(options.backtestHorizon ?? 3, Math.max(1, y.length - 4)),
-  });
+  return {
+    observations: sorted,
+    fitResult: fit(y, { seasonLength }),
+    accuracy: backtest(y, {
+      seasonLength,
+      horizon: Math.min(options.backtestHorizon ?? 3, Math.max(1, y.length - 4)),
+    }),
+  };
+}
 
-  const rawForecast = project(fitResult, y.length, horizon);
+export function buildForecast(
+  analysis: Analysis,
+  options: Pick<ForecastOptions, "horizon" | "scenario"> = {},
+): ForecastOutput {
+  const { observations: sorted, fitResult, accuracy } = analysis;
+  const horizon = options.horizon ?? 12;
+  const scenario = options.scenario ?? NEUTRAL_SCENARIO;
+
+  const rawForecast = project(fitResult, sorted.length, horizon);
 
   /**
-   * A SUSTAINED spend change shifts the revenue level by a constant factor; it
-   * does not compound. Extra growth, by contrast, compounds period over
-   * period. Conflating the two is what made the old slider wrong: it applied
-   * one flat multiplier to every future month and called it a growth rate.
+   * A sustained spend change shifts the revenue level by a constant factor; it
+   * does not compound. Extra growth, by contrast, compounds month over month.
    */
   const spendMultiplier = Math.pow(
     1 + scenario.spendChangePct / 100,
@@ -122,7 +153,8 @@ export function runForecast(
   let baselineTotal = 0;
 
   for (let h = 1; h <= horizon; h++) {
-    const baseline = rawForecast[h - 1];
+    // A steep decline can carry the model below zero; revenue stops there.
+    const baseline = Math.max(0, rawForecast[h - 1]);
     const growthFactor = Math.pow(1 + scenario.growthPerPeriodPct / 100, h);
     const factor = growthFactor * spendMultiplier;
     const adjusted = baseline * factor;
@@ -150,16 +182,13 @@ export function runForecast(
 
   const tested = accuracy.byHorizon.length;
   const intervalCaveat =
-    `Bands are 95% intervals built from the spread of actual backtest errors ` +
-    `at each horizon${
-      tested > 0 && horizon > tested
-        ? `, measured out to ${tested} ${tested === 1 ? "period" : "periods"} and ` +
-          `extended past that at the square-root-of-horizon rate — beyond period ` +
-          `${tested} the width is an assumption, not a measurement`
-        : ""
-    }. They assume errors stay roughly normal and the process does not change; ` +
-    `they do not cover a pricing change, a lost anchor customer, or anything ` +
-    `else the history has not already seen.`;
+    `The range is a 95% interval built from the size of past misses` +
+    (tested > 0 && horizon > tested
+      ? `, measured up to ${tested} ${tested === 1 ? "month" : "months"} ahead ` +
+        `and widened with the square root of time after that`
+      : "") +
+    `. It cannot allow for things the history has never seen, such as a price ` +
+    `change or a lost customer.`;
 
   return {
     points,

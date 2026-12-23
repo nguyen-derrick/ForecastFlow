@@ -51,8 +51,9 @@ export interface ErrorMetrics {
   /** Mean absolute PERCENTAGE error, 0-100. */
   mape: number;
   /**
-   * Mean absolute scaled error. < 1 means the model beats a seasonal-naive
-   * forecast; >= 1 means it does not, and you should ship the naive one.
+   * Mean absolute scaled error: MAE divided by the average in-sample miss of
+   * a simple repeat-the-past forecast. It is unit free, so it can be compared
+   * across datasets. To compare methods on one dataset, use their MAE.
    */
   mase: number;
   /** How many out-of-sample points this was measured on. */
@@ -64,17 +65,39 @@ export interface HorizonError {
   horizon: number;
   mae: number;
   rmse: number;
-  /** Standard deviation of the errors at this horizon. */
+  /** Standard deviation of the errors around their own mean. */
   sd: number;
   n: number;
 }
 
+/** One scored forecast: what each method said, next to what happened. */
+export interface BacktestPoint {
+  /** Position of the predicted month in the series. */
+  index: number;
+  /** Months between the last month the methods saw and the predicted one. */
+  horizon: number;
+  actual: number;
+  model: number;
+  linear: number;
+  naive: number;
+  /** Null when there is no month a year earlier to repeat. */
+  seasonalNaive: number | null;
+}
+
 export interface BacktestResult {
   model: ErrorMetrics;
+  /** Straight-line trend, refitted at every origin like the model. */
+  linear: ErrorMetrics;
   /** Repeat the last observed value. */
   naive: ErrorMetrics;
-  /** Repeat the value one season ago. Absent when the series is too short. */
+  /**
+   * Repeat the value one season ago. Null unless it can be scored on every
+   * point the other methods are scored on, so the comparison stays like for
+   * like.
+   */
   seasonalNaive: ErrorMetrics | null;
+  /** Every scored forecast, in order of origin and then horizon. */
+  points: BacktestPoint[];
   byHorizon: HorizonError[];
   /** Number of rolling origins evaluated. */
   origins: number;

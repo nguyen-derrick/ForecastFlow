@@ -202,8 +202,7 @@ export function parseCsv(text: string): ParseResult {
     if (observations[i].period !== expectedNext) {
       errors.push(
         `Gap in the series: ${prev} is followed by ${observations[i].period}. ` +
-          `Exponential smoothing assumes evenly spaced periods, so a seasonal ` +
-          `fit on this series will be unreliable.`,
+          `The forecast expects every month in a row, so it will be less reliable.`,
       );
       break;
     }

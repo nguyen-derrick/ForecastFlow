@@ -10,6 +10,7 @@ import {
   verb,
   type Rule,
 } from "./engine";
+import { compareMethods } from "@/lib/forecast/compare";
 import { runForecast } from "@/lib/forecast/forecast";
 import { generateHistory, generateShortHistory } from "@/lib/forecast/generate";
 import { NEUTRAL_SCENARIO, type Scenario } from "@/lib/forecast/types";
@@ -173,40 +174,31 @@ describe("FORECAST_RULES", () => {
     }
   });
 
-  it("reports the model beating the baseline on the default dataset", () => {
+  it("reports the forecast beating the simpler methods when it does", () => {
     const found = runRules(FORECAST_RULES, buildInput());
     const baseline = found.find((i) => i.id === "baseline-comparison");
     expect(baseline?.severity).toBe("good");
-    expect(baseline?.title).toMatch(/beats a naive forecast/);
+    expect(baseline?.title).toBe("The Forecast Beat Every Simpler Method");
   });
 
-  it("recommends the naive forecast when the model loses to it", () => {
-    // White noise: there is no trend or season to exploit, so smoothing
-    // should not beat "repeat the last value".
-    const observations = Array.from({ length: 36 }, (_, i) => ({
-      period: `20${24 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
-      revenue: 100_000 + ((i * 7919) % 1000) * 37 - 18_500,
-    }));
-    const output = runForecast(observations, { horizon: 6 });
-    const found = runRules(FORECAST_RULES, {
-      observations,
-      output,
-      scenario: NEUTRAL_SCENARIO,
-      horizon: 6,
-    });
+  it("recommends the simpler method when the forecast loses to it", () => {
+    // One year is too short to learn a season, and there the last month wins.
+    const input = buildInput({ short: true, horizon: 6 });
+    const { output } = input;
+    const found = runRules(FORECAST_RULES, input);
     const baseline = found.find((i) => i.id === "baseline-comparison");
-    expect(baseline).toBeDefined();
-    if ((output.accuracy.model.mase ?? 0) >= 1) {
-      expect(baseline?.severity).toBe("critical");
-      expect(baseline?.recommendation).toMatch(/Ship the naive forecast/);
-    }
+    const best = compareMethods(output.accuracy)?.best;
+    expect(best?.id).not.toBe("model");
+    expect(baseline?.severity).toBe("critical");
+    expect(baseline?.body).toContain(`${best?.errorPct.toFixed(1)}%`);
+    expect(baseline?.recommendation).toMatch(/until there is more history/);
   });
 
   it("warns about the seasonal downgrade on a one-year series", () => {
     const found = runRules(FORECAST_RULES, buildInput({ short: true, horizon: 6 }));
     const selection = found.find((i) => i.id === "model-selection");
     expect(selection?.severity).toBe("warning");
-    expect(selection?.title).toMatch(/Too little history/);
+    expect(selection?.title).toMatch(/Too Little History/);
     expect(selection?.recommendation).toMatch(/24 months/);
     // Seasonality cannot be described when it was not fitted.
     expect(found.find((i) => i.id === "seasonality-shape")).toBeUndefined();
@@ -224,8 +216,8 @@ describe("FORECAST_RULES", () => {
     );
     const lift = found.find((i) => i.id === "scenario-lift");
     expect(lift).toBeDefined();
-    expect(lift?.title).toMatch(/your assumption, not the model's/);
-    expect(lift?.body).toMatch(/none of it is evidence from the history/);
+    expect(lift?.title).toMatch(/^Your Sliders Add \$/);
+    expect(lift?.body).toMatch(/your assumption, not something the data shows/);
     expect(["warning", "serious"]).toContain(lift?.severity);
   });
 
@@ -254,7 +246,7 @@ describe("FORECAST_RULES", () => {
       horizon: 6,
     }).find((i) => i.id === "spend-data");
     expect(found?.severity).toBe("warning");
-    expect(found?.title).toMatch(/no spend column/);
+    expect(found?.title).toMatch(/No Marketing Spend/);
   });
 
   it("describes the seasonal shape it actually fitted", () => {
@@ -270,7 +262,7 @@ describe("FORECAST_RULES", () => {
     const found = runRules(FORECAST_RULES, buildInput());
     const trend = found.find((i) => i.id === "trend-direction");
     expect(trend).toBeDefined();
-    expect(trend?.title).toMatch(/Underlying trend/);
+    expect(trend?.title).toMatch(/The Trend Is Up/);
   });
 
   it("calls a declining trend serious", () => {
@@ -286,6 +278,6 @@ describe("FORECAST_RULES", () => {
       horizon: 6,
     }).find((i) => i.id === "trend-direction");
     expect(trend?.severity).toBe("serious");
-    expect(trend?.title).toMatch(/negative/);
+    expect(trend?.title).toMatch(/The Trend Is Down/);
   });
 });

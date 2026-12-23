@@ -31,5 +31,5 @@
     "typescript": "^5",
     "vitest": "^3.2.7"
   },
-  "description": "Revenue forecasting with Holt-Winters, rolling-origin backtesting and honest prediction intervals."
+  "description": "Revenue forecasting tool that predicts the year ahead and tests itself on months it has not seen."
 }
