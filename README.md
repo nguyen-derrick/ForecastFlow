@@ -39,6 +39,15 @@ Average miss, as a share of each month's real revenue. All methods are scored on
 
 On three years of data the model is closest, almost level with linear regression. On one year, repeating last month is closer, and the app says so.
 
+### Checked in Python
+
+[`check_forecast.py`](analysis/check_forecast.py) repeats the test with pandas and scikit-learn, without the app's code. It gets the same average miss for linear regression and both simple guesses. It does not cover the main model.
+
+```bash
+pip install -r analysis/requirements.txt
+python analysis/check_forecast.py
+```
+
 ### Limits
 
 - The forecast only knows past sales. It cannot see a price change or a lost customer coming.
@@ -66,4 +75,4 @@ period,revenue,spend
 2024-02,78500,14200
 ```
 
-Built with Next.js, TypeScript and Recharts. The forecasting code has no other dependencies.
+Built with Next.js, TypeScript and Recharts, and checked in Python. The forecasting code has no other dependencies.
