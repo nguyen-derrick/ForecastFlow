@@ -27,8 +27,7 @@ export default function HomePage() {
           ["Plan Scenarios", "The sliders adjust growth and marketing spend. Past misses set the likely range."],
         ]}
         skills={[
-          ["Hard Skills", ["Revenue Forecasting", "FP&A", "Scenario Planning", "Marketing Budget", "Time Series", "Linear Regression", "Data Visualization", "UX Design"]],
-          ["Soft Skills", ["Analytical Thinking", "Clear Communication", "Problem Solving", "Attention to Detail"]],
+          ["Skills", ["Revenue Forecasting", "FP&A", "Scenario Planning", "Marketing Budget", "Time Series", "Linear Regression", "Data Visualization", "UX Design", "Analytical Thinking", "Clear Communication", "Problem Solving", "Attention to Detail"]],
           ["Software and Libraries", ["Python", "pandas", "scikit-learn", "Next.js", "React", "TypeScript", "Tailwind CSS", "Recharts", "Vitest", "Claude Opus", "Claude Code", "Vercel"]],
         ]}
       />
