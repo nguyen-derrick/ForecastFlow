@@ -1,5 +1,5 @@
 /**
- * Seeded synthetic revenue history.
+ * Seeded sample revenue history.
  * =============================================================================
  * The app ships with a dataset so it never opens on an empty state. That
  * dataset is GENERATED from a documented process rather than typed out, for
@@ -160,17 +160,15 @@ export function generateShortHistory(): Observation[] {
 
 export const DATASETS = {
   "36-month": {
-    label: "36 months",
+    label: "Three Years",
     description:
-      "Three full years. Enough for a 12-period seasonal model, and enough " +
-      "history left over to backtest it honestly.",
+      "36 months of sales. Enough to learn the pattern that repeats each year and still test the forecast.",
     build: () => generateHistory(),
   },
   "12-month": {
-    label: "12 months",
+    label: "One Year",
     description:
-      "One year. Too short to estimate 12 monthly seasonal indices, so the " +
-      "engine falls back to a damped trend model and explains the downgrade.",
+      "12 months of sales. Too short to learn a yearly pattern, so the forecast follows the trend only.",
     build: () => generateShortHistory(),
   },
 } as const;

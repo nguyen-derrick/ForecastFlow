@@ -5,9 +5,9 @@
  *
  * Everything lives in the browser: the dataset, the scenario and the horizon
  * persist to localStorage and nothing is sent anywhere. The forecast itself is
- * recomputed with useMemo rather than stored, so there is exactly one source
- * of truth — the observations — and no way for a cached forecast to disagree
- * with the data on screen.
+ * recomputed rather than stored, so it can never disagree with the data on
+ * screen. Fitting and backtesting depend only on the data, so moving a slider
+ * reuses them and only the projection is worked out again.
  */
 
 import {
@@ -19,12 +19,11 @@ import {
   useState,
 } from "react";
 import type React from "react";
-import { runForecast, type ForecastOutput } from "@/lib/forecast/forecast";
+import { compareMethods, type Comparison } from "@/lib/forecast/compare";
+import { analyze, buildForecast, type ForecastOutput } from "@/lib/forecast/forecast";
 import { DATASETS, type DatasetKey } from "@/lib/forecast/generate";
 import { NEUTRAL_SCENARIO, type Observation, type Scenario } from "@/lib/forecast/types";
-import { FORECAST_RULES, type ForecastInsightInput } from "@/lib/insights/rules";
-import { runRules } from "@/lib/insights/engine";
-import type { Insight } from "@/lib/insights/engine";
+import { summarize, type ForecastSummary } from "@/lib/forecast/summary";
 
 const STORAGE_KEY = "forecastflow.state.v1";
 
@@ -42,9 +41,11 @@ interface Persisted {
 
 interface StoreValue extends Persisted {
   output: ForecastOutput | null;
+  summary: ForecastSummary | null;
+  /** How each method did on the hidden months. Null when untestable. */
+  comparison: Comparison | null;
   /** Set when the engine refused the current data. */
   error: string | null;
-  insights: Insight[];
   setScenario: (patch: Partial<Scenario>) => void;
   setHorizon: (h: number) => void;
   loadDataset: (key: DatasetKey) => void;
@@ -56,6 +57,30 @@ const StoreContext = createContext<StoreValue | null>(null);
 
 const DEFAULT_SOURCE: DataSource = { kind: "dataset", key: "36-month" };
 const DEFAULT_HORIZON = 12;
+
+/** Forecast lengths on offer, in months. */
+export const HORIZONS = [3, 6, 12, 24] as const;
+
+const nearestHorizon = (months: number) =>
+  HORIZONS.reduce((best, h) =>
+    Math.abs(h - months) < Math.abs(best - months) ? h : best,
+  );
+
+function readSource(source: Persisted["source"] | undefined): DataSource {
+  if (source?.kind === "dataset") {
+    return source.key in DATASETS ? source : DEFAULT_SOURCE;
+  }
+  return source && typeof source.label === "string" ? source : DEFAULT_SOURCE;
+}
+
+function readScenario(stored: Partial<Scenario> | undefined): Scenario {
+  const scenario = { ...NEUTRAL_SCENARIO };
+  for (const key of Object.keys(scenario) as (keyof Scenario)[]) {
+    const value = stored?.[key];
+    if (typeof value === "number" && Number.isFinite(value)) scenario[key] = value;
+  }
+  return scenario;
+}
 
 function initialState(): Persisted {
   return {
@@ -90,12 +115,12 @@ function readStored(): Persisted | null {
 
     return {
       observations: parsed.observations,
-      scenario: { ...NEUTRAL_SCENARIO, ...(parsed.scenario ?? {}) },
+      scenario: readScenario(parsed.scenario),
       horizon:
-        typeof parsed.horizon === "number" && parsed.horizon >= 1 && parsed.horizon <= 24
-          ? parsed.horizon
+        typeof parsed.horizon === "number" && Number.isFinite(parsed.horizon)
+          ? nearestHorizon(parsed.horizon)
           : DEFAULT_HORIZON,
-      source: parsed.source ?? DEFAULT_SOURCE,
+      source: readSource(parsed.source),
     };
   } catch {
     return null;
@@ -104,48 +129,49 @@ function readStored(): Persisted | null {
 
 export function ForecastProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Persisted>(initialState);
+  const [loaded, setLoaded] = useState(false);
 
   // Hydrate after mount so the server and first client render agree.
   useEffect(() => {
     const stored = readStored();
     if (stored) setState(stored);
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
+    // Saving before the read above would replace saved work with the sample.
+    if (!loaded) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // A full or disabled localStorage is not worth failing a render over.
     }
-  }, [state]);
+  }, [state, loaded]);
 
-  const { output, error } = useMemo(() => {
+  const { analysis, error } = useMemo(() => {
     try {
-      return {
-        output: runForecast(state.observations, {
-          horizon: state.horizon,
-          scenario: state.scenario,
-        }),
-        error: null,
-      };
+      return { analysis: analyze(state.observations), error: null };
     } catch (e) {
       return {
-        output: null,
-        error: e instanceof Error ? e.message : "Could not fit a model to this data.",
+        analysis: null,
+        error: e instanceof Error ? e.message : "This data could not be forecast.",
       };
     }
-  }, [state.observations, state.horizon, state.scenario]);
+  }, [state.observations]);
 
-  const insights = useMemo(() => {
-    if (!output) return [];
-    const input: ForecastInsightInput = {
-      observations: state.observations,
-      output,
-      scenario: state.scenario,
-      horizon: state.horizon,
-    };
-    return runRules(FORECAST_RULES, input);
-  }, [output, state.observations, state.scenario, state.horizon]);
+  const comparison = useMemo(
+    () => (analysis ? compareMethods(analysis.accuracy) : null),
+    [analysis],
+  );
+
+  const output = useMemo(
+    () =>
+      analysis &&
+      buildForecast(analysis, { horizon: state.horizon, scenario: state.scenario }),
+    [analysis, state.horizon, state.scenario],
+  );
+
+  const summary = useMemo(() => output && summarize(output), [output]);
 
   const setScenario = useCallback((patch: Partial<Scenario>) => {
     setState((s) => ({ ...s, scenario: { ...s.scenario, ...patch } }));
@@ -178,8 +204,9 @@ export function ForecastProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ...state,
       output,
+      summary,
+      comparison,
       error,
-      insights,
       setScenario,
       setHorizon,
       loadDataset,
@@ -189,8 +216,9 @@ export function ForecastProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       output,
+      summary,
+      comparison,
       error,
-      insights,
       setScenario,
       setHorizon,
       loadDataset,
