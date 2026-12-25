@@ -4,7 +4,7 @@ Revenue forecasting tool that predicts the year ahead and tests itself on months
 
 **[Open the live tool](https://v0-forecastflow.vercel.app/)**
 
-![ForecastFlow showing $2.1M for the next 12 months, up 16%, with a chart of past sales and the forecast](app/opengraph-image.png)
+![ForecastFlow showing $2.1M for the next 12 months, up 16%, with a chart of past sales and the forecast beside the what-if sliders](docs/images/overview.png)
 
 ## What It Does
 
@@ -14,6 +14,8 @@ Revenue forecasting tool that predicts the year ahead and tests itself on months
 - Reads your own CSV and exports the forecast. Everything runs in the browser, and files are never uploaded.
 
 It opens on sample data made for this project: three years of monthly sales, with a one-year set to compare.
+
+![The forecast after adding 1% growth a month and 50% more marketing spend: the total rises by $290k to $2.39M, with the original forecast kept as a dotted line](docs/images/what-if.png)
 
 ## How the Numbers Are Made
 
@@ -25,6 +27,8 @@ No LLM is used. Every number is calculated, so the same sales always give the sa
 | Comparison | Linear regression by least squares | [`linear-regression.ts`](lib/forecast/linear-regression.ts) |
 | Test | Each round fits every method on earlier months only, then scores it up to three months ahead | [`backtest.ts`](lib/forecast/backtest.ts) |
 | Likely range | A 95% interval from the size of the misses in that test | [`forecast.ts`](lib/forecast/forecast.ts) |
+
+![Diagram of the 12 test rounds: each learns from a little more history, then forecasts up to three months it has not seen](docs/images/test-rounds.png)
 
 ### Test Results
 
@@ -38,6 +42,8 @@ Average miss, as a share of each month's real revenue. All methods are scored on
 | Same month last year | 22.3% | Not enough history |
 
 On three years of data the model is closest, almost level with linear regression. On one year, repeating last month is closer, and the app says so.
+
+![Average miss of 4.8% for the seasonal model against three other methods, and a chart of 12 hidden months where every one-month-ahead forecast landed within 10%](docs/images/accuracy.png)
 
 ### Checked in Python
 
